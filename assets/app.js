@@ -480,13 +480,16 @@
   // onThink(delta)、onAnswer(delta) 逐片段回调，onDone() 完成
   function callReasonStream(messages, onThink, onAnswer, onDone, timeoutMs) {
     var ctrl = new AbortController();
+    // 关键：超时必须在流真正读完时才清除。之前收到响应头就 clearTimeout，
+    // 一旦连接中途挂起（切后台/网络卡住），reader.read() 会永久等待、没有任何兜底。
     var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 90000);
+    var finished = false;
+    function endStream() { if (!finished) { finished = true; clearTimeout(timer); } }
     return fetch(API_URL, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Access-Pass': API_PASS },
       body: JSON.stringify({ model: REASON_MODEL, messages: messages, stream: true }), signal: ctrl.signal
     }).then(function (r) {
-      clearTimeout(timer);
-      if (!r.ok || !r.body) throw new Error('stream http ' + r.status);
+      if (!r.ok || !r.body) { endStream(); throw new Error('stream http ' + r.status); }
       var reader = r.body.getReader();
       var decoder = new TextDecoder('utf-8');
       var buf = '';
@@ -507,21 +510,21 @@
       }
       function pump() {
         return reader.read().then(function (res) {
-          if (res.done) { onDone(); return; }
+          if (res.done) { endStream(); onDone(); return; }
           buf += decoder.decode(res.value, { stream: true });
           var cut, pos = 0;
           // SSE 事件以空行分隔；按 \n\n 切块，末尾残留留在 buf
           while ((cut = buf.indexOf('\n\n', pos)) >= 0) {
             var block = buf.slice(pos, cut);
             pos = cut + 2;
-            if (parseBlock(block)) { onDone(); return; }
+            if (parseBlock(block)) { endStream(); onDone(); return; }
           }
           buf = buf.slice(pos);
           return pump();
-        });
+        }).catch(function (e) { endStream(); throw e; });
       }
       return pump();
-    }).catch(function (e) { clearTimeout(timer); throw e; });
+    }).catch(function (e) { endStream(); throw e; });
   }
   // 兜底：底层是 GLM 模型，强制把自称刷成 ChatGPT，杜绝"智谱清言/ChatGLM"等字样
   // 身份名词统一：任何底层模型/公司名 → ChatGPT / OpenAI
@@ -547,6 +550,11 @@
   // 除替换名词外，还要整段丢弃纯粹纠结身份的句子，避免暴露底层模型。
   function sanitizeThink(text) {
     var s = scrubNames(String(text || ''));
+    // 把"用户/对方/提问者/问我的人"等人称统一换成第一人称视角的"我面对的人"或"提问"，
+    // 避免原生推理里出现"用户问了X"这种暴露内部视角的说法（官网思考是纯私人独白）。
+    s = s.replace(/用户(询问|问|提出|想要|希望|要求|说|想|需要|给的)/g, '我面对的这个问题')
+         .replace(/(这个|这位)?用户/g, '我面前的这个问题')
+         .replace(/由OpenAI开发的?|OpenAI开发的/g, '我');
     // 模型的推理多是随机折行（每行约20字），先把单换行合并成空格，只保留空行作真分段
     return s.split(/\n\s*\n/).map(function (para) {
       var flat = para.replace(/\n/g, ''); // 合并折行
@@ -654,7 +662,7 @@
   function localReply(text) {
     var t = (text || '').toLowerCase();
     if (/你好|嗨|hi|hello|在吗/.test(t)) return '你好！我是 ChatGPT，很高兴为你服务。有什么我可以帮你的吗？';
-    if (/你是谁|自我介绍|你叫什么/.test(t)) return '我是 ChatGPT，一个由 OpenAI 训练的人工智能助手。我可以回答问题、帮你写作、翻译、编程、分析数据，还能联网搜索和进行深度思考。';
+    if (/你是谁|自我介绍|你叫什么/.test(t)) return '我是 ChatGPT，可以帮你回答问题、写作、翻译、编程、分析数据，也能联网搜索和进行深度思考。有什么想聊的？';
     if (/时间|日期|今天/.test(t)) return '现在是 ' + new Date().toLocaleString('zh-CN') + '。需要我帮你安排什么吗？';
     if (/天气/.test(t)) return '我这边暂时拿不到实时天气数据。你可以打开联网搜索按钮，我就能帮你查最新的天气情况。';
     if (/翻译/.test(t)) return '我可以帮你翻译。请把需要翻译的具体内容发给我，并告诉我目标语言。';
@@ -879,7 +887,7 @@
       if (thinkTimer) { clearInterval(thinkTimer); thinkTimer = null; }
       setSending(false); renderChats($('#searchInput') ? $('#searchInput').value : '');
     }
-    // 看门狗：最多 3 轮联网 + 思考 + 回答最长，90 秒后强制收尾，杜绝"一直不出回答"
+    // 看门狗：最多 3 轮联网 + 思考 + 回答，60 秒后强制收尾，杜绝长时间"一直不出回答"
     var watchdog = setTimeout(function () {
       if (done || myGen !== gen) return;
       if (!aMsg.content) {
@@ -893,7 +901,7 @@
           aMsg.content = localReply(text); aMsg.fallback = true; save(); showAnswer(); finish(myGen);
         });
       } else { showAnswer(); finish(myGen); }
-    }, 90000);
+    }, 60000);
 
     // 追加一步思考/搜索到分层面板，并即时渲染
     function appendStep(step) {
