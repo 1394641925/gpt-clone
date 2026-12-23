@@ -8,8 +8,8 @@
   var $$ = function (s, p) { return Array.prototype.slice.call((p || document).querySelectorAll(s)); };
   var STORE_KEY = 'gpt_clone_state_v1';
   var API_URL = 'https://xcs-ai.pages.dev/';
-  var API_PASS = 'sunxiaochuan666';
-  var API_MODEL = 'THUDM/GLM-4-9B-0414';
+  var API_PASS = '';
+  var API_MODEL = 'deepseek-ai/DeepSeek-R1-0528-Qwen3-8B';
   var REASON_MODEL = 'deepseek-ai/DeepSeek-R1-0528-Qwen3-8B'; // 原生推理模型：思考真实、免费
 
   function uid() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
