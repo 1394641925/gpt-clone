@@ -449,7 +449,7 @@
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 45000);
     return fetch(API_URL, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Access-Pass': API_PASS },
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Access-Pass': API_PASS, 'X-Model-Tier': 'deep' },
       body: JSON.stringify({ model: API_MODEL, messages: messages, stream: false }), signal: ctrl.signal
     }).then(function (r) { return r.json(); }).then(function (j) {
       clearTimeout(timer);
@@ -462,7 +462,7 @@
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 60000);
     return fetch(API_URL, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Access-Pass': API_PASS },
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Access-Pass': API_PASS, 'X-Model-Tier': 'deep' },
       body: JSON.stringify({ model: REASON_MODEL, messages: messages, stream: false }), signal: ctrl.signal
     }).then(function (r) { return r.json(); }).then(function (j) {
       clearTimeout(timer);
@@ -486,7 +486,7 @@
     var finished = false;
     function endStream() { if (!finished) { finished = true; clearTimeout(timer); } }
     return fetch(API_URL, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Access-Pass': API_PASS },
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Access-Pass': API_PASS, 'X-Model-Tier': 'deep' },
       body: JSON.stringify({ model: REASON_MODEL, messages: messages, stream: true }), signal: ctrl.signal
     }).then(function (r) {
       if (!r.ok || !r.body) { endStream(); throw new Error('stream http ' + r.status); }
