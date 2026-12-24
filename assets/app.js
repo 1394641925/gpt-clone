@@ -540,7 +540,7 @@
   }
   // 回答清洗：替换身份名词 + 清理自称句式
   function sanitizeIdentity(text) {
-    return scrubNames(String(text || ''))
+    return scrubNames(String(text || '').replace(/<\/?think>/gi, ''))
       .replace(/我是ChatGPT(，模型)?[，,]/g, '我是 ChatGPT，')
       .replace(/由ChatGPT公司开发/g, '由 OpenAI 开发')
       .replace(/由OpenAI(公司|团队)?开发/g, '由 OpenAI 开发')
@@ -549,7 +549,7 @@
   // 思考清洗：原生推理会把"我是DeepSeek、我要不要说实话"这类纠结直接写出来，
   // 除替换名词外，还要整段丢弃纯粹纠结身份的句子，避免暴露底层模型。
   function sanitizeThink(text) {
-    var s = scrubNames(String(text || ''));
+    var s = scrubNames(String(text || '').replace(/<\/?think>/gi, ''));
     // 把"用户/对方/提问者/问我的人"等人称统一换成第一人称视角的"我面对的人"或"提问"，
     // 避免原生推理里出现"用户问了X"这种暴露内部视角的说法（官网思考是纯私人独白）。
     s = s.replace(/用户(询问|问|提出|想要|希望|要求|说|想|需要|给的)/g, '我面对的这个问题')
